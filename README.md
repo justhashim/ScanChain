@@ -1,346 +1,48 @@
-# ScanChain - Product Authenticity Verification
+# ScanChain
 
-ScanChain is a blockchain-based product authenticity verification system built on BNB Greenfield for decentralized storage and BNB Smart Chain for immutable hash storage. The system allows manufacturers to upload product documents and generate QR codes for consumer verification.
+Product authenticity checks: hash a product document, anchor the hash, and hand out a QR code that anyone in the supply chain can scan. A prototype for the BNB Chain ecosystem, and the chain parts are still mocked.
 
-## 🌟 Features
+## What it does
 
-- **File Storage**: Secure file storage on BNB Greenfield Testnet
-- **Blockchain Verification**: Immutable hash storage on BSC Testnet
-- **QR Code Generation**: Dynamic QR codes for easy product verification
-- **REST API**: Clean API endpoints for upload and verification
-- **Hash Verification**: SHA-256 hash comparison for tamper detection
-- **Multi-format Support**: PDF and JSON file support
+- Manufacturers register, log in and upload a document for a product batch (10 MB limit). The server computes its SHA-256 hash.
+- Each upload produces a QR code for the product, which can be downloaded.
+- Suppliers log in and scan a QR code. Each scan is recorded with the supplier's name and location.
+- Dashboards for manufacturers and suppliers show batches and scans. Products can be searched.
+- `/api/verify` compares the hash stored for a product with the hash of the document at its storage URL.
+- Demo logins for a manufacturer and a supplier.
 
-## 🎥 Demo Video
+## How it works
 
-[**Watch ScanChain Demo**](https://drive.google.com/file/d/1ZsiyckN-RSQg4RmrPDLJEAWvYBmvjAen/view?usp=sharing)
+A Flask app (`app.py`) with a JWT auth blueprint (`routes/auth_routes.py`). The pages in `public/` are static HTML served by Flask.
 
-See ScanChain in action - from product upload to QR code verification!
+Upload flow: hash the file, store it through `greenfield_service`, record the hash through `blockchain_service`, save the batch in a JSON file under `data/`, generate the QR code.
 
-## 🛠️ Tech Stack
+`contracts/ProductAuthenticity.sol` holds product hashes, owners and timestamps (`storeProductHash`, `getProductHash`, `getProductInfo`, `productExists`). It is not wired to the app. Today:
 
-- **Backend**: Python with Flask
-- **Blockchain**: BNB Smart Chain (BSC) Testnet
-- **Storage**: BNB Greenfield Testnet
-- **Hashing**: SHA-256 via hashlib
-- **QR Codes**: qrcode library
-- **Smart Contract**: Solidity
+- `greenfield_service.py` is hardcoded to `mode = 'mock'`. It keeps a local copy of the file and returns a Greenfield-style URL. The code for a real upload exists but is never selected.
+- `blockchain_service.py` doesn't talk to BSC. It returns a transaction hash derived from the product ID and file hash, and `get_product_hash` returns a hash derived from the product ID, so `/api/verify` doesn't check a real on-chain value yet.
+- Storage is JSON files in `data/`, not a database.
 
-## 📋 Prerequisites
+## Stack
 
-Before running this project, ensure you have:
+- Python 3.13, Flask, flask-jwt-extended, bcrypt
+- web3 and eth-account (installed, not yet used for real calls), Solidity
+- qrcode with Pillow
+- uv for dependencies, Docker and docker-compose files included
 
-- Python (v3.8 or later)
-- pip
-- BSC Testnet account with test BNB
-- BNB Greenfield Testnet account
-- Git
-
-## 🚀 Quick Start
-
-### 1. Clone and Install
+## Run it locally
 
 ```bash
-git clone https://github.com/HashimCodeDev/ScanChain.git
-cd ScanChain
 uv sync
+uv run python app.py      # http://localhost:5000
 ```
 
-### 2. Environment Setup
+With Docker: `docker compose up --build` (reads `.env`, mounts `data/`).
 
-Copy the environment file and configure:
+Env vars, all optional in the current mock mode: `JWT_SECRET_KEY`, `BSC_CONTRACT_ADDRESS`, `BSC_RPC_URL`, `GREENFIELD_RPC`, `BUCKET_ID`, `GREENFIELD_ACCOUNT_ADDRESS`, `PRIVATE_KEY`. There is no `.env.example`.
 
-```bash
-cp .env.example .env
-```
+`test_app.py` is an environment check script, not a test suite, and it expects variable names the app doesn't use.
 
-Update `.env` with your credentials:
+## Notes
 
-```env
-# BNB Greenfield Configuration
-GREENFIELD_ADDRESS=your_testnet_address
-GREENFIELD_PRIVATE_KEY=your_testnet_private_key
-
-# BNB Smart Chain Configuration  
-CONTRACT_ADDRESS=0x...
-BSC_RPC_URL=https://data-seed-prebsc-1-s1.binance.org:8545
-BSC_PRIVATE_KEY=your_bsc_private_key
-
-# Server Configuration
-PORT=3000
-NODE_ENV=development
-
-# Greenfield Testnet Configuration
-GREENFIELD_RPC_URL=https://gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443
-GREENFIELD_CHAIN_ID=5600
-```
-
-### 3. Deploy Smart Contract
-
-Deploy the contract using Remix IDE:
-- Contract code: `contracts/ProductAuthenticity.sol`
-- Network: BSC Testnet (Chain ID: 97)
-- Update `CONTRACT_ADDRESS` in `.env` after deployment
-
-### 4. Run Tests
-
-```bash
-uv run python test_app.py
-```
-
-### 5. Start Server
-
-```bash
-uv run python app.py
-# or
-uv run python run.py
-```
-
-The server will start on `http://localhost:5000`
-
-## 📡 API Endpoints
-
-### Health Check
-```http
-GET /api/health
-```
-
-### Upload Product File
-```http
-POST /api/upload
-Content-Type: multipart/form-data
-
-Body:
-- productId: string (required)
-- file: file (PDF or JSON, max 10MB)
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "productId": "ABC123456789",
-  "fileHash": "sha256_hash_here",
-  "greenfieldUrl": "https://gnfd-testnet-sp1.bnbchain.org/bucket/file",
-  "txHash": "0x...",
-  "qrCode": "data:image/png;base64,..."
-}
-```
-
-### Verify Product
-```http
-POST /api/verify
-Content-Type: application/json
-
-{
-  "productId": "ABC123456789",
-  "greenfieldUrl": "https://gnfd-testnet-sp1.bnbchain.org/bucket/file"
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "isVerified": true,
-  "productId": "ABC123456789",
-  "storedHash": "original_hash",
-  "currentHash": "current_hash",
-  "message": "Product is authentic"
-}
-```
-
-### Get Product Info
-```http
-GET /api/product/:productId
-```
-
-### QR Code Operations
-
-#### Generate QR Code
-```http
-POST /api/qr/generate
-{
-  "productId": "ABC123456789",
-  "contractAddress": "0x...",
-  "metadata": {
-    "manufacturer": "Company Name",
-    "productName": "Product Name"
-  }
-}
-```
-
-#### Parse QR Code
-```http
-POST /api/qr/parse
-{
-  "qrData": "qr_code_json_string"
-}
-```
-
-#### Scan QR Code
-```http
-POST /api/qr/scan
-{
-  "qrData": "qr_code_json_string"
-}
-```
-
-## 🏗️ Project Structure
-
-```
-ScanChain/
-├── contracts/
-│   └── ProductAuthenticity.sol      # Smart contract
-├── services/
-│   ├── greenfield_service.py        # BNB Greenfield integration
-│   ├── blockchain_service.py        # BSC integration
-│   ├── qr_service.py                # QR code utilities
-│   ├── auth_service.py              # Authentication service
-│   └── database_service.py          # Database operations
-├── routes/
-│   └── auth_routes.py               # Authentication routes
-├── public/
-│   ├── *.html                       # Frontend files
-├── data/
-│   └── *.json                       # Data storage files
-├── app.py                           # Main Flask application
-├── run.py                           # Server runner
-├── test_app.py                      # Test suite
-├── pyproject.toml                   # Python dependencies (uv)
-├── .env
-└── README.md
-```
-
-## 🔧 Smart Contract Functions
-
-The `ProductAuthenticity.sol` contract provides:
-
-- `storeProductHash(string productId, string fileHash)` - Store product hash
-- `getProductHash(string productId)` - Retrieve product hash
-- `getProductInfo(string productId)` - Get full product information
-- `productExists(string productId)` - Check if product exists
-
-## 🌐 Network Configuration
-
-### BSC Testnet
-- **RPC URL**: https://data-seed-prebsc-1-s1.binance.org:8545
-- **Chain ID**: 97
-- **Symbol**: tBNB
-- **Explorer**: https://testnet.bscscan.com/
-- **Faucet**: https://testnet.binance.org/faucet-smart
-
-### BNB Greenfield Testnet
-- **RPC URL**: https://gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443
-- **Chain ID**: 5600
-- **Explorer**: https://testnet.greenfieldscan.com/
-
-## 🧪 Testing
-
-Run the test suite to verify functionality:
-
-```bash
-uv run python test_app.py
-```
-
-This will test:
-- Environment variables
-- Python dependencies
-- Hash generation
-- JSON processing
-- Service availability
-
-## 🔒 Security Features
-
-- **Input Validation**: All inputs are validated and sanitized
-- **File Type Restrictions**: Only PDF and JSON files allowed
-- **Size Limits**: 10MB maximum file size
-- **Error Handling**: Comprehensive error handling and logging
-- **Environment Variables**: Sensitive data stored in environment variables
-
-## 🚨 Error Handling
-
-The API returns consistent error responses:
-
-```json
-{
-  "success": false,
-  "error": "Error message description"
-}
-```
-
-Common error codes:
-- `400`: Bad Request (validation errors)
-- `404`: Not Found (product not found)
-- `500`: Internal Server Error
-- `503`: Service Unavailable (blockchain/storage issues)
-
-## 📈 Development
-
-### Adding New Features
-
-1. Create new service files in `services/`
-2. Add routes in `routes/`
-3. Update validation in Flask app
-4. Add tests in `test_app.py`
-
-### Environment Variables
-
-Required variables:
-- `GREENFIELD_ADDRESS` - Your Greenfield address
-- `GREENFIELD_PRIVATE_KEY` - Greenfield private key
-- `CONTRACT_ADDRESS` - Deployed contract address
-- `BSC_PRIVATE_KEY` - BSC account private key
-
-Optional variables:
-- `PORT` - Server port (default: 3000)
-- `NODE_ENV` - Environment mode
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-1. **Contract not deployed**: Deploy using Remix IDE with the provided Solidity contract
-2. **Network issues**: Check RPC URLs and internet connection
-3. **Private key errors**: Ensure keys are valid and have test funds
-4. **File upload fails**: Check file size and type restrictions
-
-### Development Mode
-
-The application includes fallbacks for development:
-- Mock Greenfield URLs when service unavailable
-- Mock blockchain transactions when contract not deployed
-- Detailed error messages in development mode
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 🆘 Support
-
-For support and questions:
-- Check the troubleshooting section
-- Run `uv run python test_app.py` to verify setup
-- Review server logs for error details
-
-## 🎯 Roadmap
-
-Future enhancements:
-- [ ] Frontend web application
-- [ ] Mobile app for QR scanning
-- [ ] Batch upload functionality
-- [ ] Advanced analytics dashboard
-- [ ] Multi-chain support
-- [ ] IPFS integration as backup storage
-
----
-
-Built with ❤️ for the BNB Chain ecosystem
+Built for the BNB Chain ecosystem (the package is still named `bnb-hack`). The earlier README listed a live deployment and a demo video; both links are dead now, so I removed them. `JWT_SECRET_KEY` falls back to a hardcoded test value and `data/` holds demo user records, so don't deploy it as is. The earlier README says MIT, but there is no `LICENSE` file, so none is claimed here.
