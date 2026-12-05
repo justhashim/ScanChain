@@ -1,6 +1,6 @@
 # ScanChain
 
-Product authenticity checks: hash a product document, anchor the hash, and hand out a QR code that anyone in the supply chain can scan. A prototype for the BNB Chain ecosystem, and the chain parts are still mocked.
+Product authenticity checks: hash a product document, record the hash (chain writes are mocked), and hand out a QR code that anyone in the supply chain can scan. A prototype for the BNB Chain ecosystem, and the chain parts are still mocked.
 
 ## What it does
 
@@ -8,7 +8,7 @@ Product authenticity checks: hash a product document, anchor the hash, and hand 
 - Each upload produces a QR code for the product, which can be downloaded.
 - Suppliers log in and scan a QR code. Each scan is recorded with the supplier's name and location.
 - Dashboards for manufacturers and suppliers show batches and scans. Products can be searched.
-- `/api/verify` compares the hash stored for a product with the hash of the document at its storage URL.
+- `/api/verify` is meant to compare the hash stored for a product with the hash of the document at its storage URL; while the storage and chain layers are mocked, it can't detect a changed file yet.
 - Demo logins for a manufacturer and a supplier.
 
 ## How it works
